@@ -9,9 +9,9 @@ One side panel to see, search, focus, close and reopen every project you work on
 
 [![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285f4?style=flat-square&logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/ghpbcjpmnhjhgngklcpocnffcamjalli)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-1a73e8?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.1-34c26b?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.4.0-34c26b?style=flat-square)
 ![No dependencies](https://img.shields.io/badge/dependencies-0-ff9a3c?style=flat-square)
-![Privacy](https://img.shields.io/badge/data-stays%20in%20your%20browser-9334e6?style=flat-square)
+![Privacy](https://img.shields.io/badge/no%20servers-9334e6?style=flat-square)
 
 <br>
 
@@ -62,6 +62,11 @@ Project Tabs keeps a permanent library of every group it has seen: its name, col
 
 ### ✖️ Close a project
 The × button on an open project closes its tabs and keeps the project under Saved projects. It's the tidy way to put a project away until you need it again.
+
+### 🔄 Sync across computers
+Saved projects follow you to every computer where you're signed in to Chrome with the same Google account. Project Tabs uses Chrome's own extension sync (`chrome.storage.sync`), so it needs Chrome sync turned on with **Extensions** included, and no extra account or server. Projects you open, rename or remove on one computer update on the others within a minute or so. The first time two computers meet, projects with the same name are joined into one.
+
+Chrome gives each extension about 100 KB of sync space. If your library outgrows it, the most recently used projects keep syncing and the rest stay on this computer, marked *not synced*, with a note under Saved projects. Turn sync off for one computer under **⋯ → Sync saved projects across computers**.
 
 ### 📱 Other devices
 See the windows and tabs open on your other signed-in computers and phone (needs Chrome Sync with *Open tabs* turned on). **Open** brings a window over to this computer, and the box button saves it as a project for later.
@@ -143,13 +148,13 @@ Closing from the panel ungroups the tabs before closing them, so Chrome doesn't 
 
 ## Privacy and permissions
 
-Project Tabs has no servers, no analytics and no tracking. Your projects are stored in your own browser (`chrome.storage.local`) and never leave it. The full policy is in [PRIVACY.md](PRIVACY.md).
+Project Tabs has no servers, no analytics and no tracking. Your projects are stored in your own browser (`chrome.storage.local`). If Chrome sync is on, a compact copy of your saved projects also goes to Chrome's extension sync storage in your own Google account (`chrome.storage.sync`), so your other computers get them; you can turn this off in the **⋯** menu. The full policy is in [PRIVACY.md](PRIVACY.md).
 
 | Permission | Why it's needed |
 | --- | --- |
 | `tabs` | Read tab titles and URLs to list, search and save the tabs in each project, and to switch to, open and close tabs |
 | `tabGroups` | List, rename, collapse and create tab groups |
-| `storage` | Keep your saved projects in your browser |
+| `storage` | Keep your saved projects in your browser, and sync them through Chrome sync |
 | `sidePanel` | Show the panel |
 | `favicon` | Show each tab's site icon from Chrome's own cache |
 | `sessions` | Show tabs from your other signed-in devices |
@@ -160,7 +165,8 @@ It asks for no access to the content of web pages.
 
 - **Incognito windows** only appear if you turn on *Allow in Incognito* on the extension's details page.
 - When you open a saved project, Chrome creates a new group for it. If Chrome also has its own saved copy of that group on the bookmarks bar, you may see both; delete Chrome's copy there.
-- Your library lives in this browser profile. Export a backup now and then.
+- Sync only works between copies of Project Tabs installed from the Chrome Web Store (or with the same extension ID). A copy loaded unpacked from source has its own ID and its own sync space.
+- Export a backup now and then; sync is not a backup, because a removal on one computer removes the project everywhere.
 
 ## License
 

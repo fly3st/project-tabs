@@ -298,12 +298,13 @@ function groupCard(g, tabs, visTabs, { q, winLabel }) {
   return card;
 }
 
-function savedCard(entry, visTabs, { q }) {
+function savedCard(entry, visTabs, { q, localOnly }) {
   const key = 's' + entry.id;
   const open = !!q || state.expanded.has(key);
   const { title, btn: renameBtn } = renamable(entry.title || 'Untitled', q, entry.title, renameEntry(entry));
   const head = h('div', { class: 'row head', onclick: () => toggle(key) },
     caret(open), h('span', { class: 'dot' }), title,
+    localOnly && h('span', { class: 'badge', title: 'Sync storage is full, so this project is only on this computer' }, 'not synced'),
     h('span', { class: 'when', title: 'Last open' }, ago(entry.lastSeen)),
     h('span', { class: 'count' }, entry.tabs.length),
     textBtn('Open', 'Open this project as a group in this window', () => openEntry(entry)),
@@ -394,11 +395,14 @@ async function render() {
     chrome.tabGroups.query({}),
     chrome.tabs.query({ windowType: 'normal' }),
     chrome.windows.getCurrent(),
-    chrome.storage.local.get('library'),
+    chrome.storage.local.get(['library', 'syncStatus', 'syncEnabled']),
     getDeviceItems(),
     chrome.storage.session.get('links'),
   ]);
   const library = stored.library || [];
+  const syncStatus = stored.syncEnabled === false ? { state: 'off' } : (stored.syncStatus || {});
+  const localOnly = new Set(syncStatus.state === 'full' ? syncStatus.localOnly || [] : []);
+  renderSyncMenu(syncStatus);
   const openIds = new Set(Object.entries(links.links || {})
     .filter(([gid]) => groups.some((g) => String(g.id) === gid)).map(([, id]) => id));
   const saved = library.filter((e) => !openIds.has(e.id)).sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0));
@@ -475,11 +479,13 @@ async function render() {
   for (const e of saved) {
     const vis = q && matches(e.title) ? e.tabs : e.tabs.filter(tabMatches);
     if (q && !vis.length) continue;
-    savedCards.push(savedCard(e, vis, { q }));
+    savedCards.push(savedCard(e, vis, { q, localOnly: localOnly.has(e.id) }));
   }
   if (savedCards.length || !q) {
     shown += savedCards.length;
     const sec = h('section', { class: 'section' }, sectionHead('Saved projects', savedCards.length).head);
+    const notice = !q && syncNotice(syncStatus);
+    if (notice) sec.append(notice);
     sec.append(...(savedCards.length ? savedCards
       : [h('div', { class: 'empty' }, 'Closed projects land here. Hover an open project and hit \u00d7 to close it and keep it.')]));
     frag.append(sec);
@@ -528,6 +534,44 @@ function scheduleRender() {
   renderTimer = setTimeout(render, 120);
 }
 
+// ---------- Sync between computers ----------
+// The background worker does the syncing (sync.js) and leaves a status in
+// storage.local; the panel shows it and offers the on/off switch.
+
+function syncNotice(st) {
+  if (st.state === 'full') {
+    const n = (st.localOnly || []).length;
+    return h('div', { class: 'notice' },
+      `Sync storage is full. ${st.synced} of ${st.total} saved projects sync to your other computers; ` +
+      `${n === 1 ? 'the one marked \u201cnot synced\u201d stays' : `the ${n} marked \u201cnot synced\u201d stay`} on this computer only. ` +
+      'Remove projects you no longer need to make room.');
+  }
+  if (st.state === 'error') {
+    return h('div', { class: 'notice' },
+      'Sync is paused for now. Your projects are safe on this computer, and Project Tabs will try again in a minute. ',
+      h('span', { class: 'muted' }, `(${st.error || 'unknown error'})`));
+  }
+  return null;
+}
+
+function renderSyncMenu(st) {
+  const on = st.state !== 'off';
+  $('#syncToggle').checked = on;
+  $('#syncNowBtn').hidden = !on;
+  const text = {
+    off: 'Off on this computer. Saved projects stay here only.',
+    ok: `${st.total || 0} saved project${st.total === 1 ? '' : 's'} synced${st.at ? `, ${ago(st.at)}` : ''}.`,
+    full: `Sync storage full: ${st.synced} of ${st.total} synced.`,
+    error: 'Paused after an error; retrying soon.',
+  }[st.state] || 'Starting\u2026';
+  $('#syncInfo').textContent = `${text} Uses Chrome sync (with Extensions turned on) in your Google account.`;
+}
+
+async function setSync(on) {
+  await ask({ type: 'setSync', on });
+  render();
+}
+
 // ---------- Backup ----------
 async function exportBackup() {
   const { library = [] } = await chrome.storage.local.get('library');
@@ -570,6 +614,14 @@ $('#collapseOthers').addEventListener('click', collapseOthers);
 const menu = $('#menu');
 $('#menuBtn').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; });
 document.addEventListener('click', () => { menu.hidden = true; });
+// The sync switch and Sync now keep the menu open; the other items close it.
+menu.addEventListener('click', (e) => { if (e.target.closest('.toggle, #syncNowBtn')) e.stopPropagation(); });
+$('#syncToggle').addEventListener('change', (e) => setSync(e.target.checked));
+$('#syncNowBtn').addEventListener('click', async () => {
+  $('#syncInfo').textContent = 'Syncing\u2026';
+  await ask({ type: 'syncNow' });
+  render();
+});
 $('#exportBtn').addEventListener('click', exportBackup);
 $('#importBtn').addEventListener('click', () => $('#importFile').click());
 $('#importFile').addEventListener('change', (e) => {
