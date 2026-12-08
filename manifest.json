@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Project Tabs",
-  "version": "1.3.1",
-  "description": "Manage Chrome tab groups as projects: search, focus, close and reopen them, and see tabs from your other devices.",
+  "version": "1.4.0",
+  "description": "Manage Chrome tab groups as projects: search, focus, close and reopen them, and sync them across your computers.",
   "permissions": ["tabs", "tabGroups", "storage", "sidePanel", "favicon", "sessions"],
   "background": { "service_worker": "background.js" },
   "side_panel": { "default_path": "sidepanel.html" },

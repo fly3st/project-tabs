@@ -7,7 +7,7 @@
 // group closes (from the panel, Chrome's tab strip, or with its window) the
 // entry simply stays in the library with its last known tabs.
 
-const LIB_KEY = 'library';   // storage.local: [{ id, title, color, tabs: [{ url, title }], createdAt, lastSeen }]
+const LIB_KEY = 'library';   // storage.local: [{ id, title, color, tabs: [{ url, title }], createdAt, lastSeen, updatedAt, synced }]
 const LINKS_KEY = 'links';   // storage.session: { [groupId]: libraryId } for groups open right now
 
 function enablePanelOnClick() {
@@ -44,7 +44,8 @@ async function load() {
 }
 
 function newEntry(fields) {
-  return { id: crypto.randomUUID(), title: '', color: 'grey', tabs: [], createdAt: Date.now(), lastSeen: Date.now(), ...fields };
+  const now = Date.now();
+  return { id: crypto.randomUUID(), title: '', color: 'grey', tabs: [], createdAt: now, lastSeen: now, updatedAt: now, ...fields };
 }
 
 function overlap(a, b) {
@@ -99,18 +100,21 @@ async function sync() {
   }
 
   const now = Date.now();
+  const content = (e) => JSON.stringify([e.title, e.color, e.tabs]);
   for (const g of groups) {
     const e = byId.get(links[g.id]);
     if (!e) continue;
+    const was = content(e);
     e.title = g.title || '';
     e.color = g.color;
     const gTabs = groupTabs.get(g.id) || [];
     if (gTabs.length) e.tabs = gTabs;  // never wipe the last good copy
     e.lastSeen = now;
+    if (content(e) !== was) e.updatedAt = now;  // what sync compares between computers
   }
 
   // Only write when something other than lastSeen changed (or links did).
-  const strip = (s) => s.replace(/"lastSeen":\d+/g, '');
+  const strip = (s) => s.replace(/"lastSeen":\d+,?/g, '');
   if (strip(JSON.stringify(lib)) !== strip(before)) await chrome.storage.local.set({ [LIB_KEY]: lib });
   if (JSON.stringify(links) !== JSON.stringify(oldLinks)) await chrome.storage.session.set({ [LINKS_KEY]: links });
 }
@@ -221,6 +225,7 @@ async function renameEntry(id, title) {
   const e = lib.find((x) => x.id === id);
   if (!e) return { error: 'That project no longer exists.' };
   e.title = String(title || '');
+  e.updatedAt = Date.now();
   await chrome.storage.local.set({ [LIB_KEY]: lib });
   return { ok: true };
 }
@@ -229,6 +234,7 @@ async function forgetEntry(id) {
   const { lib, links } = await load();
   if (Object.values(links).includes(id)) return { error: 'Close the project before removing it.' };
   await chrome.storage.local.set({ [LIB_KEY]: lib.filter((e) => e.id !== id) });
+  await recordRemoval(id);  // so other computers remove it too (sync.js)
   return { ok: true };
 }
 
@@ -240,6 +246,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     forget: () => forgetEntry(msg.id),
     rename: () => renameEntry(msg.id, msg.title),
     sync: () => sync().then(() => ({ ok: true })),
+    syncNow: () => cloudSync().then(() => ({ ok: true })),
+    setSync: () => setSyncEnabled(msg.on),
   }[msg && msg.type];
   if (!run) return false;
   serial(run).then(reply, (e) => reply({ error: String(e && e.message || e) }));
@@ -294,3 +302,6 @@ chrome.tabGroups.onRemoved.addListener(scheduleSync);
 
 // The service worker can wake up at any time; make sure the library is current.
 scheduleSync();
+
+// Saved projects sync between computers through chrome.storage.sync.
+importScripts('sync.js');
